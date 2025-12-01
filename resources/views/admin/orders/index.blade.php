@@ -84,9 +84,9 @@
                 </thead>
                 <tbody class="bg-white divide-y divide-gray-200">
                     @forelse($orders as $order)
-                    <tr class="hover:bg-gray-50">
+                    <tr class="hover:bg-gray-50 {{ $order->Status_Pesan == 'Selesai' ? 'opacity-60' : '' }}">
                         <td class="px-6 py-4 whitespace-nowrap">
-                            <input type="checkbox" name="order_ids[]" value="{{ $order->id_pemesana }}" class="order-checkbox rounded border-gray-300">
+                            <input type="checkbox" name="order_ids[]" value="{{ $order->id_pemesana }}" class="order-checkbox rounded border-gray-300" {{ $order->Status_Pesan == 'Selesai' ? 'disabled' : '' }}>
                         </td>
                         <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900">#{{ $order->id_pemesana }}</td>
                         <td class="px-6 py-4 whitespace-nowrap">
@@ -100,26 +100,35 @@
                             Rp {{ number_format($order->Total_Harga, 0, ',', '.') }}
                         </td>
                         <td class="px-6 py-4 whitespace-nowrap">
-                            <select onchange="updateStatus({{ $order->id_pemesana }}, this.value)" class="text-xs px-2 py-1 rounded-full border-0 focus:ring-2 focus:ring-pink-500
-                                @if($order->Status_Pesan == 'Pesanan Diterima') bg-blue-100 text-blue-800
-                                @elseif($order->Status_Pesan == 'Sedang Diproses') bg-yellow-100 text-yellow-800
-                                @elseif($order->Status_Pesan == 'Siap Diambil') bg-green-100 text-green-800
-                                @elseif($order->Status_Pesan == 'Selesai') bg-gray-100 text-gray-800
-                                @else bg-red-100 text-red-800
-                                @endif">
-                                <option value="Pesanan Diterima" {{ $order->Status_Pesan == 'Pesanan Diterima' ? 'selected' : '' }}>Diterima</option>
-                                <option value="Sedang Diproses" {{ $order->Status_Pesan == 'Sedang Diproses' ? 'selected' : '' }}>Diproses</option>
-                                <option value="Siap Diambil" {{ $order->Status_Pesan == 'Siap Diambil' ? 'selected' : '' }}>Siap</option>
-                                <option value="Selesai" {{ $order->Status_Pesan == 'Selesai' ? 'selected' : '' }}>Selesai</option>
-                                <option value="Dibatalkan" {{ $order->Status_Pesan == 'Dibatalkan' ? 'selected' : '' }}>Batal</option>
-                            </select>
+                            @if($order->Status_Pesan == 'Selesai')
+                                <span class="text-xs px-3 py-1 rounded-full bg-gray-100 text-gray-800 font-medium">
+                                    ✓ Selesai
+                                </span>
+                            @else
+                                <select onchange="updateStatus({{ $order->id_pemesana }}, this.value)" class="text-xs px-2 py-1 rounded-full border-0 focus:ring-2 focus:ring-pink-500
+                                    @if($order->Status_Pesan == 'Pesanan Diterima') bg-blue-100 text-blue-800
+                                    @elseif($order->Status_Pesan == 'Sedang Diproses') bg-yellow-100 text-yellow-800
+                                    @elseif($order->Status_Pesan == 'Siap Diambil') bg-green-100 text-green-800
+                                    @else bg-red-100 text-red-800
+                                    @endif">
+                                    <option value="Pesanan Diterima" {{ $order->Status_Pesan == 'Pesanan Diterima' ? 'selected' : '' }}>Diterima</option>
+                                    <option value="Sedang Diproses" {{ $order->Status_Pesan == 'Sedang Diproses' ? 'selected' : '' }}>Diproses</option>
+                                    <option value="Siap Diambil" {{ $order->Status_Pesan == 'Siap Diambil' ? 'selected' : '' }}>Siap</option>
+                                    <option value="Selesai" {{ $order->Status_Pesan == 'Selesai' ? 'selected' : '' }}>Selesai</option>
+                                    <option value="Dibatalkan" {{ $order->Status_Pesan == 'Dibatalkan' ? 'selected' : '' }}>Batal</option>
+                                </select>
+                            @endif
                         </td>
                         <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
                             {{ $order->Tanggal_Pemesanan->format('d/m/Y H:i') }}
                         </td>
                         <td class="px-6 py-4 whitespace-nowrap text-right text-sm font-medium">
                             <a href="{{ route('admin.orders.show', $order->id_pemesana) }}" class="text-pink-600 hover:text-pink-900 mr-2">Detail</a>
-                            <button onclick="deleteOrder({{ $order->id_pemesana }})" class="text-red-600 hover:text-red-900">Hapus</button>
+                            @if($order->Status_Pesan != 'Selesai')
+                                <button onclick="deleteOrder({{ $order->id_pemesana }})" class="text-red-600 hover:text-red-900">Hapus</button>
+                            @else
+                                <span class="text-gray-400 cursor-not-allowed" title="Pesanan yang sudah selesai tidak dapat dihapus">Hapus</span>
+                            @endif
                         </td>
                     </tr>
                     @empty
@@ -170,11 +179,16 @@ function updateStatus(orderId, status) {
     .then(data => {
         if (data.success) {
             showNotification(data.message, 'success');
+            location.reload();
+        } else {
+            showNotification(data.message, 'error');
+            location.reload();
         }
     })
     .catch(error => {
         console.error('Error:', error);
         showNotification('Terjadi kesalahan', 'error');
+        location.reload();
     });
 }
 
@@ -205,6 +219,34 @@ document.getElementById('applyBulkStatus').addEventListener('click', function() 
         }
     });
 });
+
+// Delete single order
+function deleteOrder(orderId) {
+    if (!confirm('Apakah Anda yakin ingin menghapus pesanan ini?')) {
+        return;
+    }
+    
+    fetch(`/admin/orders/${orderId}`, {
+        method: 'DELETE',
+        headers: {
+            'Content-Type': 'application/json',
+            'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content
+        }
+    })
+    .then(response => response.json())
+    .then(data => {
+        if (data.success) {
+            showNotification(data.message, 'success');
+            location.reload();
+        } else {
+            showNotification(data.message, 'error');
+        }
+    })
+    .catch(error => {
+        console.error('Error:', error);
+        showNotification('Terjadi kesalahan', 'error');
+    });
+}
 
 function showNotification(message, type) {
     // Simple notification system

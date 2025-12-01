@@ -58,6 +58,15 @@ class OrderController extends Controller
         ]);
         
         $order = Pesanan::findOrFail($id);
+        
+        // Cek jika pesanan sudah selesai, tidak bisa diubah
+        if ($order->Status_Pesan === 'Selesai') {
+            return response()->json([
+                'success' => false,
+                'message' => 'Pesanan yang sudah selesai tidak dapat diubah statusnya'
+            ], 403);
+        }
+        
         $order->update([
             'Status_Pesan' => $request->status
         ]);
@@ -79,22 +88,59 @@ class OrderController extends Controller
         $orderIds = $request->order_ids;
         
         if ($request->action === 'update_status') {
-            Pesanan::whereIn('id_pemesana', $orderIds)
+            // Exclude orders that are already completed
+            $updated = Pesanan::whereIn('id_pemesana', $orderIds)
+                   ->where('Status_Pesan', '!=', 'Selesai')
                    ->update(['Status_Pesan' => $request->status]);
+            
+            $skipped = count($orderIds) - $updated;
+            $message = 'Status pesanan berhasil diupdate';
+            if ($skipped > 0) {
+                $message .= " ($skipped pesanan yang sudah selesai dilewati)";
+            }
             
             return response()->json([
                 'success' => true,
-                'message' => 'Status pesanan berhasil diupdate'
+                'message' => $message
             ]);
         }
         
         if ($request->action === 'delete') {
-            Pesanan::whereIn('id_pemesana', $orderIds)->delete();
+            // Prevent deletion of completed orders
+            $deleted = Pesanan::whereIn('id_pemesana', $orderIds)
+                   ->where('Status_Pesan', '!=', 'Selesai')
+                   ->delete();
+            
+            $skipped = count($orderIds) - $deleted;
+            $message = 'Pesanan berhasil dihapus';
+            if ($skipped > 0) {
+                $message .= " ($skipped pesanan yang sudah selesai tidak dapat dihapus)";
+            }
             
             return response()->json([
                 'success' => true,
-                'message' => 'Pesanan berhasil dihapus'
+                'message' => $message
             ]);
         }
+    }
+    
+    public function destroy($id)
+    {
+        $order = Pesanan::findOrFail($id);
+        
+        // Cek jika pesanan sudah selesai, tidak bisa dihapus
+        if ($order->Status_Pesan === 'Selesai') {
+            return response()->json([
+                'success' => false,
+                'message' => 'Pesanan yang sudah selesai tidak dapat dihapus'
+            ], 403);
+        }
+        
+        $order->delete();
+        
+        return response()->json([
+            'success' => true,
+            'message' => 'Pesanan berhasil dihapus'
+        ]);
     }
 }
